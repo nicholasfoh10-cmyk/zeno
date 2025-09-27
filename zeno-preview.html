@@ -1,0 +1,298 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Zeno Preview</title>
+    <style>
+      /* Minimal styles so the unstyled Tailwind classes don't break layout entirely */
+      html,body,#root { height: 100%; margin: 0; font-family: Inter, system-ui, -apple-system, Roboto, 'Helvetica Neue', Arial; }
+      body { background: #f3f4f6; color: #111827; padding: 16px; }
+      .min-h-screen { min-height: 100%; }
+      .mx-auto { margin-left: auto; margin-right: auto; }
+      .max-w-6xl { max-width: 1200px; }
+      /* tiny helpers used by the app that are not present without Tailwind */
+      .rounded-2xl { border-radius: 12px; }
+      .rounded-3xl { border-radius: 18px; }
+      .p-6 { padding: 1.5rem; }
+      .p-4 { padding: 1rem; }
+      .p-5 { padding: 1.25rem; }
+      .mb-4 { margin-bottom: 1rem; }
+      .mb-6 { margin-bottom: 1.5rem; }
+      .text-lg { font-size: 1.125rem; }
+      .text-xl { font-size: 1.25rem; }
+      .font-bold { font-weight: 700; }
+      .grid { display: grid; }
+      .grid-cols-1 { grid-template-columns: 1fr; }
+      .sm\:grid-cols-2 { grid-template-columns: 1fr; }
+      .gap-6 { gap: 1.5rem; }
+      .flex { display: flex; }
+      .items-center { align-items: center; }
+      .justify-between { justify-content: space-between; }
+      .w-full { width: 100%; }
+      .h-2 { height: 0.5rem; }
+      .rounded-full { border-radius: 9999px; }
+      button { cursor: pointer; }
+      input, select { font: inherit; }
+    </style>
+    <script crossorigin src="https://unpkg.com/react@18/umd/react.development.js"></script>
+    <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.development.js"></script>
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+  </head>
+  <body>
+    <div id="root"></div>
+
+    <script type="text/babel" data-presets="react">
+      // Converted Zeno app for in-browser preview (uses global React and ReactDOM)
+      const { useMemo, useState, useEffect } = React;
+
+      /********** Utilities & Components (converted) **********/
+      const clamp = (n, min = 0, max = 1) => Math.max(min, Math.min(max, n));
+      const currency = (n) => (Number.isFinite(n) ? n : 0).toLocaleString(undefined, { style: "currency", currency: "USD", maximumFractionDigits: 0 });
+      const pct = (n) => `${Math.round((Number(n) || 0) * 100)}%`;
+      function daysInMonth(date = new Date()) { return new Date(date.getFullYear(), date.getMonth() + 1, 0).getDate(); }
+      function getTodayKey(d = new Date()) { const y = d.getFullYear(); const m = String(d.getMonth() + 1).padStart(2, "0"); const day = String(d.getDate()).padStart(2, "0"); return `${y}-${m}-${day}`; }
+      function dateFromKey(key) { const [y, m, d] = String(key).split("-").map(Number); return new Date(y || 1970, (m || 1) - 1, d || 1); }
+
+      function Gauge({ percent, dark }) {
+        const size = 220, stroke = 16, r = (size - stroke) / 2, c = 2 * Math.PI * r;
+        const p = clamp(Number(percent) || 0); const dash = c * p;
+        let color = "#FF9900"; if (p > 0.85) color = "#E0302D"; else if (p > 0.6) color = "#FFB84D";
+        const track = dark ? "#3A3F44" : "#E5E7EB";
+        return (
+          <svg width={size} height={size} className="select-none">
+            <g transform={`translate(${size / 2}, ${size / 2})`}>
+              <circle r={r} fill="none" stroke={track} strokeWidth={stroke} />
+              <circle r={r} fill="none" stroke={color} strokeWidth={stroke} strokeLinecap="round" strokeDasharray={`${dash} ${c - dash}`} transform="rotate(-90)" />
+            </g>
+          </svg>
+        );
+      }
+
+      function MiniBar({ value, max, label, dark }) {
+        const p = clamp(max === 0 ? 0 : value / max);
+        let cls = { background: '#FF9900' };
+        return (
+          <div className="w-full">
+            <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, marginBottom: 4, color: dark ? '#fff' : '#111' }}><span style={{ fontWeight: 600 }}>{label}</span><span>{pct(p)}</span></div>
+            <div style={{ height: 8, width: '100%', borderRadius: 9999, background: dark ? '#3A3F44' : '#F3F3F3' }}><div style={{ height: 8, borderRadius: 9999, background: '#FF9900', width: `${p * 100}%` }} /></div>
+            <div style={{ marginTop: 6, fontSize: 11, color: dark ? '#CCCCCC' : '#64748b' }}>{currency(value)} / {currency(max)}</div>
+          </div>
+        );
+      }
+
+      function Modal({ open, onClose, children, title, dark }) {
+        if (!open) return null;
+        return (
+          <div style={{ position: 'fixed', inset: 0, zIndex: 50, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+            <div style={{ position: 'absolute', inset: 0, background: 'rgba(0,0,0,0.5)' }} onClick={onClose} />
+            <div style={{ position: 'relative', width: '100%', maxWidth: 560, borderRadius: 18, padding: 20, boxShadow: '0 10px 30px rgba(0,0,0,0.2)', border: '1px solid #E5E7EB', background: dark ? '#2C3136' : '#fff', color: dark ? '#fff' : '#111' }}>
+              {title ? <h3 style={{ marginBottom: 12, fontSize: 18, fontWeight: 700 }}>{title}</h3> : null}
+              {children}
+            </div>
+          </div>
+        );
+      }
+
+      /********** Main App (converted) **********/
+      function ZenoApp() {
+        const [dark, setDark] = useState(false);
+        useEffect(() => { const saved = typeof window !== 'undefined' ? window.localStorage.getItem("zeno_theme") : null; if (saved === "dark") setDark(true); }, []);
+        useEffect(() => { if (typeof window !== 'undefined') { window.localStorage.setItem("zeno_theme", dark ? "dark" : "light"); } }, [dark]);
+
+        const palette = {
+          bg: dark ? 'bg-[#1F2326]' : 'bg-white', text: dark ? 'text-white' : 'text-[#111111]', subtle: dark ? 'text-[#CCCCCC]' : 'text-slate-600', card: dark ? 'bg-[#2C3136]' : 'bg-white', border: dark ? 'border-[#3A3F44]' : 'border-[#F3F3F3]', track: dark ? 'bg-[#3A3F44]' : 'bg-[#F3F3F3]', hoverNeutral: dark ? 'hover:bg-[#3A3F44]' : 'hover:bg-[#F3F3F3]'
+        };
+
+        const [categories, setCategories] = useState([
+          { name: "Food", budget: 200 }, { name: "Clothes", budget: 150 }, { name: "Transportation", budget: 150 }, { name: "Other", budget: 400 },
+        ]);
+        const monthlyBudget = useMemo(() => categories.reduce((s, c) => s + (Number(c.budget) || 0), 0), [categories]);
+
+        const [purchases, setPurchases] = useState([]);
+        const [wish, setWish] = useState([]);
+
+        const [tab, setTab] = useState("dashboard");
+        const [showAdd, setShowAdd] = useState(false);
+        const [showWishlistAdd, setShowWishlistAdd] = useState(false);
+
+        const [draftAmount, setDraftAmount] = useState(0);
+        const [draftNote, setDraftNote] = useState("");
+        const [draftCategory, setDraftCategory] = useState("Food");
+        const [wName, setWName] = useState("");
+        const [wPrice, setWPrice] = useState(0);
+        const [wCategory, setWCategory] = useState("Clothes");
+
+        const dim = daysInMonth(); const today = new Date(); const year = today.getFullYear(); const month = today.getMonth();
+        const spentTotal = useMemo(() => purchases.reduce((s, p) => s + (p.delayed ? 0 : p.amount), 0), [purchases]);
+        const percentUsed = clamp(monthlyBudget === 0 ? 0 : spentTotal / monthlyBudget);
+        const daysPassed = Math.max(1, today.getDate()); const avgPerDay = spentTotal / daysPassed || 0; const projectedMonthSpend = avgPerDay * dim; const monthEndBalance = monthlyBudget - projectedMonthSpend;
+        let runOutDateInMonth = null; if (avgPerDay > 0) { const runOutDayIndex = Math.ceil(monthlyBudget / avgPerDay); if (runOutDayIndex <= dim) runOutDateInMonth = new Date(year, month, runOutDayIndex).toLocaleDateString(); }
+
+        const spendByCat = useMemo(() => { const m = new Map(); categories.forEach(c => m.set(c.name, 0)); purchases.forEach(p => { if (!p.delayed) m.set(p.category, (m.get(p.category) || 0) + p.amount); }); return m; }, [purchases, categories]);
+
+        const openAdd = () => { setDraftAmount(0); setDraftNote(""); setDraftCategory(categories[0]?.name || "Other"); setShowAdd(true); };
+        const addPurchase = (delayed = false) => { const amt = Number(draftAmount); if (!Number.isFinite(amt) || amt <= 0) return alert("Enter an amount > 0"); setPurchases(prev => [{ id: Math.random().toString(36).slice(2), amount: amt, note: draftNote || "", date: getTodayKey(), delayed, category: draftCategory }, ...prev]); setShowAdd(false); };
+        const deletePurchase = (id) => setPurchases(prev => prev.filter(p => p.id !== id));
+
+        const openWishlistAdd = () => { setWName(""); setWPrice(0); setWCategory(categories[1]?.name || categories[0]?.name || "Other"); setShowWishlistAdd(true); };
+        const addWishlist = () => { const name = (wName || "").trim(); const priceNum = Number(wPrice); if (!name || !Number.isFinite(priceNum) || priceNum <= 0) return alert("Please add a valid name and price (> 0)"); setWish(prev => [{ id: Math.random().toString(36).slice(2), name, price: priceNum, category: wCategory }, ...prev]); setShowWishlistAdd(false); setTab("wishlist"); };
+        const removeWish = (id) => setWish(prev => prev.filter(w => w.id !== id));
+        const buyWish = (item) => { setPurchases(prev => [{ id: Math.random().toString(36).slice(2), amount: item.price, note: item.name, date: getTodayKey(), category: item.category }, ...prev]); setWish(prev => prev.filter(w => w.id !== item.id)); };
+
+        const catBudgetMap = useMemo(() => Object.fromEntries(categories.map(c => [c.name, c.budget])), [categories]);
+        const impactColor = (impact) => (impact > 0.8 ? (dark ? "text-red-400" : "text-red-600") : impact > 0.5 ? (dark ? "text-amber-300" : "text-amber-600") : (dark ? "text-emerald-300" : "text-emerald-700"));
+        const overBudget = spentTotal > monthlyBudget;
+
+        useEffect(() => {
+          try {
+            console.assert(Array.isArray(categories) && categories.length === 4, "Expected 4 categories");
+            const sum = categories.reduce((s, c) => s + (Number(c.budget) || 0), 0);
+            console.assert(sum === monthlyBudget, "Monthly budget should equal the sum of category budgets");
+          } catch (e) { }
+        }, [categories, monthlyBudget]);
+
+        return (
+          <div className={`min-h-screen p-6 ${palette.bg} ${palette.text}`}>
+            <div className="mx-auto max-w-6xl">
+              <div className="mb-4 flex items-center justify-between">
+                <div className="flex items-center gap-2"><div style={{ height: 24, width: 24, borderRadius: 4, background: '#FF9900' }} /><div className="text-xl font-bold">Zeno</div></div>
+                <div className="flex items-center gap-3">
+                  <div style={{ fontSize: 14 }}>Monthly Total <span style={{ marginLeft: 8, borderRadius: 6, border: '1px solid #E5E7EB', padding: '6px 12px' }}>{currency(monthlyBudget)}</span></div>
+                  <button onClick={() => setDark(d => !d)} title="Toggle dark mode" style={{ borderRadius: 9999, border: '1px solid #E5E7EB', padding: '6px 10px' }}>{dark ? '☾ Dark' : '☀︎ Light'}</button>
+                </div>
+              </div>
+
+              <div className="mb-6 flex gap-2"><button onClick={() => setTab("dashboard")} className="rounded-2xl px-4 py-2 text-sm" style={{ background: tab === 'dashboard' ? '#FF9900' : 'transparent' }}>Dashboard</button><button onClick={() => setTab("wishlist")} className="rounded-2xl px-4 py-2 text-sm" style={{ background: tab === 'wishlist' ? '#FF9900' : 'transparent' }}>Wishlist</button></div>
+
+              {tab === 'dashboard' ? (
+                <div className="grid grid-cols-1 gap-6 sm:grid-cols-2">
+                  <div className="rounded-3xl p-6" style={{ background: dark ? '#2C3136' : '#fff', border: '1px solid #E5E7EB' }}>
+                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 24 }}>
+                      <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
+                        <Gauge percent={percentUsed} dark={dark} />
+                        <div style={{ marginTop: 12, textAlign: 'center' }}><div style={{ fontSize: 18, fontWeight: 700 }}>{currency(spentTotal)} spent</div><div style={{ fontSize: 14, color: '#64748b' }}>{currency(Math.max(0, monthlyBudget - spentTotal))} left</div></div>
+                      </div>
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+                        <div style={{ borderRadius: 12, padding: 12, border: '1px solid #E5E7EB', background: dark ? '#2C3136' : '#fff' }}>
+                          <div style={{ marginBottom: 8, fontSize: 12, fontWeight: 700 }}>Monthly Budget</div>
+                          <div style={{ fontSize: 24, fontWeight: 700 }}>{currency(monthlyBudget)}</div>
+                          <div style={{ marginTop: 12, height: 12, width: '100%', borderRadius: 9999, background: dark ? '#3A3F44' : '#F3F3F3' }}><div style={{ height: '100%', borderRadius: 9999, background: '#FF9900', width: `${percentUsed * 100}%` }} /></div>
+                          <div style={{ marginTop: 8, fontSize: 12 }}>Spent this month: <span style={{ fontWeight: 700 }}>{currency(spentTotal)}</span></div>
+                        </div>
+
+                        <div>
+                          <div style={{ marginBottom: 8, fontSize: 12, fontWeight: 700 }}>Smart Nudge (This Month)</div>
+                          <SmartNudge dim={dim} avgPerDay={avgPerDay} monthlyBudget={monthlyBudget} monthEndBalance={monthEndBalance} year={year} month={month} dark={dark} />
+                        </div>
+
+                        <div style={{ display: 'flex', gap: 12 }}>
+                          <button onClick={openAdd} style={{ borderRadius: 12, background: '#FF9900', color: '#111', padding: '8px 12px' }}>+ Add Purchase</button>
+                          <button onClick={openWishlistAdd} style={{ borderRadius: 12, border: '1px solid #E5E7EB', padding: '8px 12px' }}>Add to Wishlist</button>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="rounded-3xl p-6" style={{ background: dark ? '#2C3136' : '#fff', border: '1px solid #E5E7EB' }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 12 }}>
+                      <h2 style={{ fontSize: 18, fontWeight: 700 }}>Overview</h2>
+                      <span style={{ fontSize: 14, color: '#64748b' }}>{Math.round(percentUsed * 100)}% of budget used</span>
+                    </div>
+
+                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, marginBottom: 12 }}>
+                      {categories.map((cat, idx) => (
+                        <div key={cat.name}>
+                          <MiniBar value={spendByCat.get(cat.name) || 0} max={cat.budget} label={cat.name} dark={dark} />
+                          <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 6, fontSize: 12, color: '#64748b' }}>
+                            <span>Budget</span>
+                            <input type="number" value={cat.budget} onChange={e => { const val = Math.max(0, Number(e.target.value)); setCategories(prev => prev.map((c, i) => (i === idx ? { ...c, budget: val } : c))); }} style={{ width: 100, borderRadius: 8, padding: '6px 8px' }} />
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+
+                    <div>
+                      <div style={{ marginBottom: 8, fontSize: 12, fontWeight: 700 }}>Recent Purchases</div>
+                      {purchases.length === 0 ? (
+                        <div style={{ borderRadius: 12, border: '1px dashed #E5E7EB', padding: 16, textAlign: 'center', color: '#64748b' }}>No purchases yet.</div>
+                      ) : (
+                        <ul style={{ listStyle: 'none', padding: 0 }}>
+                          {purchases.map(p => (
+                            <li key={p.id} style={{ display: 'flex', justifyContent: 'space-between', padding: '8px 0', borderTop: '1px solid #E5E7EB' }}>
+                              <div>
+                                <div style={{ fontSize: 14, fontWeight: 600 }}>{currency(p.amount)} · {p.category}</div>
+                                <div style={{ fontSize: 12, color: '#64748b' }}>{p.note || '(no note)'} · {dateFromKey(p.date).toLocaleDateString()}</div>
+                              </div>
+                              <button onClick={() => deletePurchase(p.id)} style={{ borderRadius: 8, border: '1px solid #E5E7EB', padding: '6px 10px' }}>Delete</button>
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              ) : (
+                <div style={{ borderRadius: 18, padding: 24, background: dark ? '#2C3136' : '#fff', border: '1px solid #E5E7EB' }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 16 }}><h2 style={{ fontSize: 18, fontWeight: 700 }}>Wishlist</h2><button onClick={openWishlistAdd} style={{ background: '#FF9900', color: '#111', borderRadius: 12, padding: '8px 12px' }}>+ Add Item</button></div>
+                  {wish.length === 0 ? (<div style={{ borderRadius: 12, border: '1px dashed #E5E7EB', padding: 16, textAlign: 'center', color: '#64748b' }}>Empty wishlist. Add items to compare impact.</div>) : (
+                    <div>
+                      <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+                        <thead><tr style={{ textAlign: 'left' }}><th>Item</th><th>Price</th><th>Budget % Impact</th><th></th><th style={{ textAlign: 'right' }}>Actions</th></tr></thead>
+                        <tbody>
+                          {wish.map(item => { const catBudget = catBudgetMap[item.category] || 0; const impact = catBudget ? item.price / catBudget : 0; return (
+                            <tr key={item.id} style={{ borderTop: '1px solid #E5E7EB' }}>
+                              <td style={{ padding: '8px 0' }}><div style={{ fontWeight: 600 }}>{item.name}</div><div style={{ fontSize: 12, color: '#64748b' }}>{item.category}</div></td>
+                              <td style={{ padding: '8px 0' }}>{currency(item.price)}</td>
+                              <td style={{ padding: '8px 0' }}>{Math.round(impact * 100)}%</td>
+                              <td style={{ padding: '8px 0' }}>—</td>
+                              <td style={{ padding: '8px 0', textAlign: 'right' }}><div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}><button onClick={() => buyWish(item)} style={{ borderRadius: 8, border: '1px solid #E5E7EB', padding: '6px 10px' }}>Buy</button><button onClick={() => removeWish(item.id)} style={{ borderRadius: 8, border: '1px solid #E5E7EB', padding: '6px 10px' }}>Remove</button></div></td>
+                            </tr>
+                          )})}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+
+            <Modal open={showAdd} onClose={() => setShowAdd(false)} title="Add Purchase" dark={dark}>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between' }}><label>Amount</label><input type="number" value={draftAmount} onChange={e => setDraftAmount(Number(e.target.value))} style={{ width: 160, borderRadius: 8, padding: '6px 8px' }} /></div>
+                <div style={{ display: 'flex', justifyContent: 'space-between' }}><label>Category</label><select value={draftCategory} onChange={e => setDraftCategory(e.target.value)} style={{ width: 160, borderRadius: 8, padding: '6px 8px' }}>{categories.map(c => (<option key={c.name} value={c.name}>{c.name}</option>))}</select></div>
+                <div style={{ display: 'flex', justifyContent: 'space-between' }}><label>Note</label><input type="text" value={draftNote} onChange={e => setDraftNote(e.target.value)} style={{ width: 320, borderRadius: 8, padding: '6px 8px' }} /></div>
+                <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}><button onClick={() => addPurchase(true)} style={{ borderRadius: 8, padding: '6px 10px' }}>⏳ Delay</button><button onClick={() => setShowAdd(false)} style={{ borderRadius: 8, padding: '6px 10px' }}>❌ Cancel</button><button onClick={() => addPurchase(false)} style={{ borderRadius: 12, background: '#FF9900', color: '#111', padding: '6px 12px' }}>✅ Proceed</button></div>
+              </div>
+            </Modal>
+
+            <Modal open={showWishlistAdd} onClose={() => setShowWishlistAdd(false)} title="Add to Wishlist" dark={dark}>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between' }}><label>Item</label><input type="text" value={wName} onChange={e => setWName(e.target.value)} style={{ width: 320, borderRadius: 8, padding: '6px 8px' }} /></div>
+                <div style={{ display: 'flex', justifyContent: 'space-between' }}><label>Price</label><input type="number" step="0.01" value={wPrice} onChange={e => setWPrice(e.target.value === '' ? 0 : Number(e.target.value))} style={{ width: 160, borderRadius: 8, padding: '6px 8px' }} /></div>
+                <div style={{ display: 'flex', justifyContent: 'space-between' }}><label>Category</label><select value={wCategory} onChange={e => setWCategory(e.target.value)} style={{ width: 160, borderRadius: 8, padding: '6px 8px' }}>{categories.map(c => (<option key={c.name} value={c.name}>{c.name}</option>))}</select></div>
+                <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}><button onClick={() => setShowWishlistAdd(false)} style={{ borderRadius: 8, padding: '6px 10px' }}>❌ Cancel</button><button onClick={addWishlist} style={{ borderRadius: 12, background: '#FF9900', color: '#111', padding: '6px 12px' }}>➕ Add</button></div>
+              </div>
+            </Modal>
+          </div>
+        );
+      }
+
+      function SmartNudge({ dim, avgPerDay, monthlyBudget, monthEndBalance, year, month, dark }) {
+        const runOut = avgPerDay > 0 ? Math.ceil(monthlyBudget / avgPerDay) : null;
+        const runOutDate = runOut && runOut <= dim ? new Date(year, month, runOut).toLocaleDateString() : null;
+        return (
+          <div style={{ borderRadius: 12, padding: 12, border: '1px solid #E5E7EB', background: dark ? '#2C3136' : '#fff', color: dark ? '#fff' : '#111' }}>
+            <div style={{ marginBottom: 8, fontSize: 12, fontWeight: 700 }}>Smart Nudge (This Month)</div>
+            {avgPerDay === 0 ? (<p style={{ fontSize: 14 }}>No spending yet this month. Pace looks great so far.</p>) : runOutDate ? (<p style={{ fontSize: 14 }}>At your current pace, you’ll run out on <span style={{ fontWeight: 700 }}>{runOutDate}</span>.</p>) : (<p style={{ fontSize: 14 }}>At your current pace, you’ll have <span style={{ fontWeight: 700 }}>{currency(Math.max(0, monthEndBalance))}</span> left by <span style={{ fontWeight: 700 }}>{new Date(year, month, dim).toLocaleDateString()}</span>.</p>)}
+            <p style={{ marginTop: 6, fontSize: 12, color: '#64748b' }}>Projected spend this month: {currency(Math.max(0, avgPerDay * dim))} · Avg/day: {currency(avgPerDay || 0)}</p>
+          </div>
+        );
+      }
+
+      // Mount the app
+      const root = ReactDOM.createRoot(document.getElementById('root'));
+      root.render(<ZenoApp />);
+    </script>
+  </body>
+</html>

@@ -1,0 +1,214 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Zeno Preview</title>
+    <style>
+      /* small helper styles so layout is reasonable without Tailwind */
+      html,body,#root { height: 100%; margin: 0; font-family: Inter, system-ui, -apple-system, Roboto, 'Helvetica Neue', Arial; }
+      body { background: #f3f4f6; color: #111827; padding: 16px; }
+      .min-h-screen { min-height: 100%; }
+      .mx-auto { margin-left: auto; margin-right: auto; }
+      .max-w-6xl { max-width: 1200px; }
+    </style>
+    <script crossorigin src="https://unpkg.com/react@18/umd/react.development.js"></script>
+    <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.development.js"></script>
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+  </head>
+  <body>
+    <div id="root"></div>
+
+    <script type="text/babel" data-presets="react">
+      // Use the current global React & ReactDOM provided by the UMD bundles
+      const { useMemo, useState, useEffect } = React;
+
+      // ---------- Utils (from your Zeno source) ----------
+      const clamp = (n, min = 0, max = 1) => Math.max(min, Math.min(max, n));
+      const currency = (n) => (Number.isFinite(n) ? n : 0).toLocaleString(undefined, { style: "currency", currency: "USD", maximumFractionDigits: 0 });
+      const pct = (n) => `${Math.round((Number(n) || 0) * 100)}%`;
+      function daysInMonth(date = new Date()) { return new Date(date.getFullYear(), date.getMonth() + 1, 0).getDate(); }
+      function getTodayKey(d = new Date()) { const y = d.getFullYear(); const m = String(d.getMonth() + 1).padStart(2, "0"); const day = String(d.getDate()).padStart(2, "0"); return `${y}-${m}-${day}`; }
+      function dateFromKey(key) { const [y, m, d] = String(key).split("-").map(Number); return new Date(y || 1970, (m || 1) - 1, d || 1); }
+
+      // ---------- Inline CSS (portable, uses theme vars) ----------
+      const THEME_STYLES = `
+        .zeno-root{font-family: ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, Ubuntu, Cantarell, Noto Sans, Helvetica Neue, Arial, "Apple Color Emoji", "Segoe UI Emoji";}
+        .zeno-card{border:1px solid var(--border); background: var(--card); border-radius:24px; box-shadow: 0 1px 0 rgba(0,0,0,.03)}
+        .zeno-btn{border-radius:16px; padding:8px 12px; font-size:14px; line-height:20px; font-weight:600; border:1px solid var(--border); background:transparent; color:var(--text)}
+        .zeno-btn.tab-selected{background: var(--accent); color:#111}
+        .zeno-btn.primary{background: var(--accent); color:#fff; border-color: var(--accent)}
+        .zeno-btn.primary:hover{background: var(--accentHover)}
+        .zeno-input{background: var(--fieldBg); color: var(--text); border:1px solid var(--border); border-radius:10px; padding:6px 10px}
+        .zeno-input:focus{outline:2px solid var(--accent); outline-offset:1px}
+        .zeno-subtle{color: var(--subtle)}
+        .zeno-track{background: var(--track); height:8px; border-radius:999px}
+        .zeno-divide > li{border-bottom:1px solid var(--border)}
+      `;
+
+      // ---------- Primitives ----------
+      function Gauge({ percent, dark }) {
+        const size = 220, stroke = 16, r = (size - stroke) / 2, c = 2 * Math.PI * r;
+        const p = clamp(Number(percent) || 0); const dash = c * p;
+        let color = "#FF9900"; if (p > 0.85) color = "#E0302D"; else if (p > 0.6) color = "#FFB84D";
+        const track = dark ? "#3A3F44" : "#E5E7EB";
+        return (
+          <svg width={size} height={size} className="select-none">
+            <g transform={`translate(${size / 2}, ${size / 2})`}>
+              <circle r={r} fill="none" stroke={track} strokeWidth={stroke} />
+              <circle r={r} fill="none" stroke={color} strokeWidth={stroke} strokeLinecap="round" strokeDasharray={`${dash} ${c - dash}`} transform="rotate(-90)" />
+            </g>
+          </svg>
+        );
+      }
+      function MiniBar({ value, max, label, dark }) {
+        const p = clamp(max === 0 ? 0 : value / max);
+        let fill = "#FF9900"; if (p > 0.8) fill = "#E0302D"; else if (p > 0.6) fill = "#FFB84D";
+        return (
+          <div className="w-full">
+            <div className="mb-1 flex justify-between text-xs" style={{color: dark?"#FFF":"#111"}}>
+              <span className="font-medium">{label}</span><span>{pct(p)}</span>
+            </div>
+            <div className="zeno-track w-full"><div className="h-2 rounded-full" style={{width: `${p*100}%`, background: fill}}/></div>
+            <div className="mt-1 text-[11px] zeno-subtle">{currency(value)} / {currency(max)}</div>
+          </div>
+        );
+      }
+      function Modal({ open, onClose, children, title }) {
+        if (!open) return null;
+        return (
+          <div className="fixed inset-0 z-50 flex items-center justify-center">
+            <div className="absolute inset-0 bg-black/50" onClick={onClose} />
+            <div className="relative w-full max-w-md rounded-2xl p-5 shadow-2xl zeno-card" role="dialog" aria-modal>
+              {title ? <h3 className="mb-3 text-lg font-bold">{title}</h3> : null}
+              {children}
+            </div>
+          </div>
+        );
+      }
+
+      // ---------- Main App (converted from your source) ----------
+      function ZenoApp() {
+        const [dark, setDark] = useState(false);
+        useEffect(() => { const saved = typeof window !== 'undefined' ? window.localStorage.getItem("zeno_theme") : null; if (saved === "dark") setDark(true); }, []);
+        useEffect(() => { if (typeof window !== 'undefined') window.localStorage.setItem("zeno_theme", dark ? "dark" : "light"); }, [dark]);
+
+        const tokens = dark ? {
+          bg: "#1F2326", card: "#2C3136", text: "#FFFFFF", subtle: "#CCCCCC",
+          border: "#3A3F44", track: "#3A3F44", accent: "#FF9900", accentHover: "#FFB84D", fieldBg: "#1F2326"
+        } : {
+          bg: "#FFFFFF", card: "#FFFFFF", text: "#111111", subtle: "#64748B",
+          border: "#F3F3F3", track: "#F3F3F3", accent: "#FF9900", accentHover: "#FFB84D", fieldBg: "#FFFFFF"
+        };
+
+        const [categories, setCategories] = useState([
+          { name: "Food", budget: 200 },
+          { name: "Clothes", budget: 150 },
+          { name: "Transportation", budget: 150 },
+          { name: "Other", budget: 400 },
+        ]);
+        const monthlyBudget = useMemo(() => categories.reduce((s, c) => s + (Number(c.budget) || 0), 0), [categories]);
+
+        const [purchases, setPurchases] = useState([]);
+        const [wish, setWish] = useState([]);
+
+        const [tab, setTab] = useState("dashboard");
+        const [showAdd, setShowAdd] = useState(false);
+        const [showWishlistAdd, setShowWishlistAdd] = useState(false);
+
+        const [draftAmount, setDraftAmount] = useState(0);
+        const [draftNote, setDraftNote] = useState("");
+        const [draftCategory, setDraftCategory] = useState("Food");
+        const [wName, setWName] = useState("");
+        const [wPrice, setWPrice] = useState(0);
+        const [wCategory, setWCategory] = useState("Clothes");
+
+        const dim = daysInMonth(); const today = new Date(); const year = today.getFullYear(); const month = today.getMonth();
+        const spentTotal = useMemo(() => purchases.reduce((s, p) => s + (p.delayed ? 0 : p.amount), 0), [purchases]);
+        const percentUsed = clamp(monthlyBudget === 0 ? 0 : spentTotal / monthlyBudget);
+        const daysPassed = Math.max(1, today.getDate()); const avgPerDay = spentTotal / daysPassed || 0; const projectedMonthSpend = avgPerDay * dim; const monthEndBalance = monthlyBudget - projectedMonthSpend;
+
+        const spendByCat = useMemo(() => { const m = new Map(); categories.forEach(c => m.set(c.name, 0)); purchases.forEach(p => { if (!p.delayed) m.set(p.category, (m.get(p.category) || 0) + p.amount); }); return m; }, [purchases, categories]);
+
+        const openAdd = () => { setDraftAmount(0); setDraftNote(""); setDraftCategory(categories[0]?.name || "Other"); setShowAdd(true); };
+        const addPurchase = (delayed = false) => { const amt = Number(draftAmount); if (!Number.isFinite(amt) || amt <= 0) return alert("Enter an amount > 0"); setPurchases(prev => [{ id: Math.random().toString(36).slice(2), amount: amt, note: draftNote || "", date: getTodayKey(), delayed, category: draftCategory }, ...prev]); setShowAdd(false); };
+        const deletePurchase = (id) => setPurchases(prev => prev.filter(p => p.id !== id));
+
+        const openWishlistAdd = () => { setWName(""); setWPrice(0); setWCategory(categories[1]?.name || categories[0]?.name || "Other"); setShowWishlistAdd(true); };
+        const addWishlist = () => { const name = (wName || "").trim(); const priceNum = Number(wPrice); if (!name || !Number.isFinite(priceNum) || priceNum <= 0) return alert("Please add a valid name and price (> 0)"); setWish(prev => [{ id: Math.random().toString(36).slice(2), name, price: priceNum, category: wCategory }, ...prev]); setShowWishlistAdd(false); setTab("wishlist"); };
+        const removeWish = (id) => setWish(prev => prev.filter(w => w.id !== id));
+        const buyWish = (item) => { setPurchases(prev => [{ id: Math.random().toString(36).slice(2), amount: item.price, note: item.name, date: getTodayKey(), category: item.category }, ...prev]); setWish(prev => prev.filter(w => w.id !== item.id)); };
+
+        const catBudgetMap = useMemo(() => Object.fromEntries(categories.map(c => [c.name, c.budget])), [categories]);
+        const impactColor = (impact) => (impact > 0.8 ? (dark ? "#F87171" : "#B91C1C") : impact > 0.5 ? (dark ? "#FBBF24" : "#D97706") : (dark ? "#6EE7B7" : "#047857"));
+        const overBudget = spentTotal > monthlyBudget;
+
+        return (
+          <div className="zeno-root min-h-screen p-6" style={{ background: tokens.bg, color: tokens.text, ['--bg']: tokens.bg, ['--card']: tokens.card, ['--text']: tokens.text, ['--subtle']: tokens.subtle, ['--border']: tokens.border, ['--track']: tokens.track, ['--accent']: tokens.accent, ['--accentHover']: tokens.accentHover, ['--fieldBg']: tokens.fieldBg }}>
+            <style>{THEME_STYLES}</style>
+            <div className="mx-auto max-w-6xl">
+              <div className="mb-4 flex items-center justify-between">
+                <div className="flex items-center gap-2"><div style={{width:24,height:24,background:'#FF9900',borderRadius:4}} /><div className="text-xl font-bold">Zeno</div></div>
+                <div className="flex items-center gap-3"><div className="text-sm">Monthly Total <span className="ml-2 zeno-input" style={{display:'inline-block'}}>{currency(monthlyBudget)}</span></div><button onClick={() => setDark(d=>!d)} className="zeno-btn" title="Toggle dark mode">{dark ? '◐ Dark' : '◑ Light'}</button></div>
+              </div>
+
+              <div className="mb-6 flex gap-2"><button onClick={() => setTab('dashboard')} className={`zeno-btn ${tab==='dashboard'?'tab-selected':''}`}>Dashboard</button><button onClick={() => setTab('wishlist')} className={`zeno-btn ${tab==='wishlist'?'tab-selected':''}`}>Wishlist</button></div>
+
+              {tab==='dashboard' ? (
+                <div className="grid grid-cols-1 gap-6 sm:grid-cols-2">
+                  <div className="zeno-card p-6">
+                    <div className="grid grid-cols-1 items-center gap-6 sm:grid-cols-2">
+                      <div className="flex flex-col items-center"><Gauge percent={percentUsed} dark={dark} /><div className="mt-3 text-center"><div className="text-lg font-bold">{currency(spentTotal)} spent</div><div className="text-sm zeno-subtle">{currency(Math.max(0, monthlyBudget - spentTotal))} left</div></div></div>
+                      <div className="flex flex-col gap-4">
+                        <div className="zeno-card p-4"><div className="mb-1 text-sm font-bold">Monthly Budget</div><div className="text-2xl font-bold">{currency(monthlyBudget)}</div><div className="mt-3 zeno-track w-full"><div className="h-2 rounded-full" style={{width:`${percentUsed*100}%`, background:'#FF9900'}}/></div><div className="mt-2 text-sm">Spent this month: <span className="font-bold">{currency(spentTotal)}</span></div><div className="text-sm" style={{color: dark? '#6EE7B7' : '#047857'}}>Remaining this month: {currency(Math.max(0, monthlyBudget - spentTotal))}</div></div>
+                        <SmartNudge dim={dim} avgPerDay={avgPerDay} monthlyBudget={monthlyBudget} monthEndBalance={monthEndBalance} year={year} month={month} dark={dark} />
+                        <div className="flex items-center gap-3"><button onClick={openAdd} className="zeno-btn primary">+ Add Purchase</button><button onClick={openWishlistAdd} className="zeno-btn">Add to Wishlist</button></div>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="zeno-card p-6">
+                    <div className="mb-4 flex items-center justify-between"><h2 className="text-lg font-bold">Overview</h2><span className="text-sm zeno-subtle">{Math.round(percentUsed*100)}% of budget used</span></div>
+                    <div className="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-2">{categories.map((cat, idx) => (<div key={cat.name} className="space-y-2"><MiniBar value={spendByCat.get(cat.name) || 0} max={cat.budget} label={cat.name} dark={dark} /><div className="flex items-center justify-between gap-2 text-xs zeno-subtle"><span>Budget</span><input type="number" className="zeno-input w-28 text-right" value={cat.budget} onChange={e=>{const val = Math.max(0, Number(e.target.value)); setCategories(prev=>prev.map((c,i)=> i===idx?{...c, budget: val}:c));}}/></div></div>))}</div>
+                    <div><div className="mb-2 text-sm font-bold">Weekly Overview</div><div className="grid grid-cols-7 items-end gap-2">{Array.from({length:7}, (_,i)=>{const d=new Date(); d.setDate(d.getDate()-(6-i)); const key=getTodayKey(d); const val=purchases.filter(p=>!p.delayed && p.date===key).reduce((s,p)=>s+p.amount,0); const baseDaily=monthlyBudget/Math.max(1,dim); const pp=clamp(baseDaily===0?0:val/baseDaily); return (<div key={i} className="flex flex-col items-center justify-end gap-2"><div className="h-28 w-full rounded-md" style={{background: tokens.track}}><div className="w-full rounded-md" style={{height:`${pp*100}%`, background:'#FF9900'}} title={`${currency(val)}`}/></div><div className="text-[11px] zeno-subtle">{d.toLocaleDateString(undefined,{weekday:'short'})}</div></div>)})}</div></div>
+                    <div><div className="mb-2 text-sm font-bold">Recent Purchases</div>{purchases.length===0 ? (<div className="zeno-card p-6 text-center text-sm zeno-subtle" style={{borderStyle:'dashed'}}>No purchases yet.</div>) : (<ul className="zeno-divide">{purchases.map(p=> (<li key={p.id} className="flex items-center justify-between py-3" style={{borderBottom:'1px solid var(--border)'}}><div><div className="text-sm font-medium">{currency(p.amount)} · {p.category}</div><div className="text-xs zeno-subtle">{p.note || '(no note)'} · {dateFromKey(p.date).toLocaleDateString()}</div></div><button onClick={()=>deletePurchase(p.id)} className="zeno-btn">Delete</button></li>))}</ul>)}</div>
+                  </div>
+                </div>
+              ) : (
+                <div className="zeno-card p-6"><div className="mb-4 flex items-center justify-between"><h2 className="text-lg font-bold">Wishlist</h2><button onClick={openWishlistAdd} className="zeno-btn primary">+ Add Item</button></div>{wish.length===0 ? (<div className="zeno-card p-6 text-center text-sm zeno-subtle" style={{borderStyle:'dashed'}}>Empty wishlist. Add items to compare impact.</div>) : (<><div className="overflow-x-auto"><table className="w-full text-left text-sm"><thead><tr style={{color: tokens.subtle}}><th className="pb-2">Item</th><th className="pb-2">Price</th><th className="pb-2">Budget % Impact</th><th className="pb-2">Snooze</th><th className="pb-2 text-right">Actions</th></tr></thead><tbody>{wish.map(item=>{const catBudget = catBudgetMap[item.category] || 0; const impact = catBudget ? item.price / catBudget : 0; const color = impactColor(impact); return (<tr key={item.id} style={{borderTop:`1px solid ${tokens.border}`}}><td className="py-3"><div className="font-medium">{item.name}</div><div className="text-xs zeno-subtle">{item.category}</div></td><td className="py-3">{currency(item.price)}</td><td className="py-3" style={{color}}>{Math.round(impact*100)}%</td><td className="py-3"><span className="text-xs zeno-subtle">—</span></td><td className="py-3 text-right"><div className="flex justify-end gap-2"><button onClick={()=>buyWish(item)} className="zeno-btn">Buy</button><button onClick={()=>removeWish(item.id)} className="zeno-btn">Remove</button></div></td></tr>)})}</tbody></table></div><div className="mt-4 flex justify-end"><button className="zeno-btn primary">Proceed to Checkout</button></div></>)}</div>
+              )}
+            </div>
+
+            {/* Modals */}
+            <Modal open={showAdd} onClose={()=>setShowAdd(false)} title="Add Purchase"><div className="space-y-3"><div className="flex items-center justify-between gap-3"><label className="text-sm">Amount</label><input type="number" className="zeno-input w-40 text-right" value={draftAmount} onChange={e=>setDraftAmount(Number(e.target.value))}/></div><div className="flex items-center justify-between gap-3"><label className="text-sm">Category</label><select className="zeno-input w-40" value={draftCategory} onChange={e=>setDraftCategory(e.target.value)}>{categories.map(c=>(<option key={c.name} value={c.name}>{c.name}</option>))}</select></div><div className="flex items-center justify-between gap-3"><label className="text-sm">Note</label><input type="text" className="zeno-input w-64" value={draftNote} onChange={e=>setDraftNote(e.target.value)}/></div><div className="flex items-center justify-end gap-2 pt-2"><button onClick={()=>addPurchase(true)} className="zeno-btn">⏳ Delay</button><button onClick={()=>setShowAdd(false)} className="zeno-btn">❌ Cancel</button><button onClick={()=>addPurchase(false)} className="zeno-btn primary">✅ Proceed</button></div></div></Modal>
+
+            <Modal open={showWishlistAdd} onClose={()=>setShowWishlistAdd(false)} title="Add to Wishlist"><div className="space-y-3"><div className="flex items-center justify-between gap-3"><label className="text-sm">Item</label><input type="text" className="zeno-input w-64" value={wName} onChange={e=>setWName(e.target.value)}/></div><div className="flex items-center justify-between gap-3"><label className="text-sm">Price</label><input type="number" step="0.01" className="zeno-input w-40 text-right" value={wPrice} onChange={e=>setWPrice(e.target.value===''?0:Number(e.target.value))}/></div><div className="flex items-center justify-between gap-3"><label className="text-sm">Category</label><select className="zeno-input w-40" value={wCategory} onChange={e=>setWCategory(e.target.value)}>{categories.map(c=>(<option key={c.name} value={c.name}>{c.name}</option>))}</select></div><div className="flex items-center justify-end gap-2 pt-2"><button onClick={()=>setShowWishlistAdd(false)} className="zeno-btn">❌ Cancel</button><button onClick={addWishlist} className="zeno-btn primary">➕ Add</button></div></div></Modal>
+          </div>
+        );
+      }
+
+      function SmartNudge({ dim, avgPerDay, monthlyBudget, monthEndBalance, year, month, dark }) {
+        const runOut = avgPerDay > 0 ? Math.ceil(monthlyBudget / avgPerDay) : null;
+        const runOutDate = runOut && runOut <= dim ? new Date(year, month, runOut).toLocaleDateString() : null;
+        const boxStyle = { background: 'var(--card)', border: '1px solid var(--border)', borderRadius: 16, padding: 16 };
+        return (
+          <div style={boxStyle}>
+            <div className="mb-2 text-sm font-bold">Smart Nudge (This Month)</div>
+            {avgPerDay === 0 ? (
+              <p className="text-sm">No spending yet this month. Pace looks great so far.</p>
+            ) : runOutDate ? (
+              <p className="text-sm">At your current pace, you’ll run out on <span className="font-bold">{runOutDate}</span>.</p>
+            ) : (
+              <p className="text-sm">At your current pace, you’ll have <span className="font-bold">{currency(Math.max(0, monthEndBalance))}</span> left by <span className="font-bold">{new Date(year, month, dim).toLocaleDateString()}</span>.</p>
+            )}
+            <p className="mt-1 text-xs zeno-subtle">Projected spend this month: {currency(Math.max(0, avgPerDay * dim))} · Avg/day: {currency(avgPerDay || 0)}</p>
+          </div>
+        );
+      }
+
+      // Mount the app
+      const root = ReactDOM.createRoot(document.getElementById('root'));
+      root.render(<ZenoApp />);
+    </script>
+  </body>
+</html>
