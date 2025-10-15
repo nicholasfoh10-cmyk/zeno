@@ -1,0 +1,76 @@
+import { NextRequest, NextResponse } from 'next/server'
+import { NormalizedReport } from '@/lib/parsePdf'
+
+const mockReports: Record<string, NormalizedReport> = {
+  sample1: {
+    identity: { verified: true, notes: "Name, DOB match SSN trace" },
+    credit: {
+      score: 640,
+      delinquencies: 1,
+      publicRecords: 0,
+      totalDebt: 8200,
+      utilizationPct: 38
+    },
+    criminal: {
+      recordsFound: 0,
+      recent: []
+    },
+    evictions: {
+      recordsFound: 1,
+      items: [
+        { date: "2019-04-12", jurisdiction: "Queens, NY", caseNo: "EV-2019-332" }
+      ]
+    },
+    employment: {
+      verified: true,
+      employer: "ABC Corp",
+      incomeMonthly: 4700
+    },
+    meta: {
+      reportDate: "2025-10-15",
+      jurisdictionsSearched: ["NY State", "National"],
+      coverageNotes: "Some county records may be delayed"
+    }
+  },
+  sample2: {
+    identity: { verified: true, notes: "Identity fully verified" },
+    credit: {
+      score: 750,
+      delinquencies: 0,
+      publicRecords: 0,
+      totalDebt: 5200,
+      utilizationPct: 15
+    },
+    criminal: {
+      recordsFound: 0,
+      recent: []
+    },
+    evictions: {
+      recordsFound: 0,
+      items: []
+    },
+    employment: {
+      verified: true,
+      employer: "Tech Solutions Inc",
+      incomeMonthly: 6500
+    },
+    meta: {
+      reportDate: "2025-10-15",
+      jurisdictionsSearched: ["National", "State"],
+      coverageNotes: "Complete coverage available"
+    }
+  }
+}
+
+export async function GET(request: NextRequest) {
+  const { searchParams } = new URL(request.url)
+  const id = searchParams.get('id') || 'sample1'
+  
+  const report = mockReports[id]
+  
+  if (!report) {
+    return NextResponse.json({ error: 'Report not found' }, { status: 404 })
+  }
+  
+  return NextResponse.json(report)
+}
