@@ -1,0 +1,125 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model Account {
+  id                String  @id @default(cuid())
+  userId            String
+  type              String
+  provider          String
+  providerAccountId String
+  refresh_token     String?
+  access_token      String?
+  expires_at        Int?
+  token_type        String?
+  scope             String?
+  id_token          String?
+  session_state     String?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerAccountId])
+}
+
+model Session {
+  id           String   @id @default(cuid())
+  sessionToken String   @unique
+  userId       String
+  expires      DateTime
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model User {
+  id            String    @id @default(cuid())
+  name          String?
+  email         String    @unique
+  emailVerified DateTime?
+  image         String?
+  accounts      Account[]
+  sessions      Session[]
+  landlords     Landlord[]
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+}
+
+model VerificationToken {
+  identifier String
+  token      String   @unique
+  expires    DateTime
+
+  @@unique([identifier, token])
+}
+
+model Landlord {
+  id          String    @id @default(cuid())
+  userId      String
+  user        User      @relation(fields: [userId], references: [id])
+  properties  Property[]
+  screenings  Screening[]
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+}
+
+model Property {
+  id          String    @id @default(cuid())
+  landlordId  String
+  landlord    Landlord  @relation(fields: [landlordId], references: [id])
+  label       String
+  address1    String
+  address2    String?
+  city        String
+  state       String
+  zip         String
+  screenings  Screening[]
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+}
+
+model Screening {
+  id             String    @id @default(cuid())
+  landlordId     String
+  landlord       Landlord  @relation(fields: [landlordId], references: [id])
+  propertyId     String?
+  property       Property? @relation(fields: [propertyId], references: [id])
+  applicantEmail String
+  applicantName  String
+  status         ScreeningStatus @default(PENDING_CONSENT)
+  consentToken   String?   // one-time token
+  consentAt      DateTime?
+  reportSource   ReportSource @default(UPLOADED_PDF)
+  reportUrl      String?   // uploaded PDF path
+  reportJson     Json?     // normalized parsed data
+  summaryJson    Json?     // computed statuses + explanations
+  auditLogs      AuditLog[]
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+}
+
+enum ScreeningStatus {
+  PENDING_CONSENT
+  CONSENT_GRANTED
+  REPORT_ATTACHED
+  SUMMARY_READY
+}
+
+enum ReportSource {
+  UPLOADED_PDF
+  MOCK_API
+}
+
+model AuditLog {
+  id           String    @id @default(cuid())
+  screeningId  String
+  screening    Screening @relation(fields: [screeningId], references: [id])
+  event        String
+  meta         Json?
+  createdAt    DateTime  @default(now())
+}
